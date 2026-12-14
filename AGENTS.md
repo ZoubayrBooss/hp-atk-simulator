@@ -28,3 +28,10 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Combat analyzer architecture
+- Keep deterministic RK4 integration, numerical baseline calibration, marginal valuation and root-finding in `src/lib/combat.ts`; separating the engine makes correctness independently testable.
+- Keep the main dashboard in the home route and reusable chart/control UI in `src/components/combat`; the application opens directly into the simulator.
+- Use D3 for computed contour charts, SVG evolution curves, and native wheel/touch zoom; zoom and pan must never scroll or zoom the surrounding page.
+- Keep scenario saves in React session state, not persistent browser storage; the product explicitly requires temporary comparisons without a backend.
+- Define all visual and chart colors as semantic oklch tokens in `src/styles.css`; the dark analytical visual identity must be consistent across SVG and controls.

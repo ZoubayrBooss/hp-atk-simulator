@@ -1,23 +1,73 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute } from '@tanstack/react-router';
+import { useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { Activity, ArrowDown, ArrowRight, ArrowUpRight, Check, ChevronDown, Clock3, Crosshair, FlaskConical, GitCompareArrows, Info, RotateCcw, Shield, SlidersHorizontal, Swords, Target, Trash2, TrendingUp, Zap } from 'lucide-react';
+import { DEFAULT_CONFIG, DEFAULT_UPGRADES, calibrate, exchangeRates, simulate, type BattleConfig, type Upgrades } from '@/lib/combat';
+import { NumberControl } from '@/components/combat/NumberControl';
+import { OptimizationChart } from '@/components/combat/OptimizationChart';
+import { EvolutionChart } from '@/components/combat/EvolutionChart';
 
-// The home route ships no og:image, so serve-time hosting can inject the
-// project's social preview (explicit og:image or latest screenshot).
-export const Route = createFileRoute("/")({
-  component: Index,
+export const Route = createFileRoute('/')({
+  head: () => ({ meta: [
+    { title: 'HP vs ATK — Combat Analyzer' },
+    { name: 'description', content: 'Calibrate army battles, discover local HP and ATK exchange rates, and compare upgrade strategies in a live combat simulator.' },
+    { property: 'og:title', content: 'HP vs ATK — Combat Analyzer' },
+    { property: 'og:description', content: 'Numerical combat optimization. Find the upgrade that makes the difference.' },
+    { property: 'og:type', content: 'website' }, { name: 'twitter:card', content: 'summary_large_image' },
+  ] }), component: Index,
 });
-
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
+interface SavedScenario { id: number; name: string; config: BattleConfig; upgrades: Upgrades }
+const signed = (n: number) => `${n > 0 ? '+' : ''}${n.toFixed(2)}`;
 function Index() {
-  return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
-    </div>
-  );
+  const [config, setConfig] = useState<BattleConfig>(DEFAULT_CONFIG);
+  const [upgrades, setUpgrades] = useState<Upgrades>(DEFAULT_UPGRADES);
+  const [range, setRange] = useState(100);
+  const [ready, setReady] = useState(false);
+  const [saved, setSaved] = useState<SavedScenario[]>([]);
+  const [comparison, setComparison] = useState<[number, number]>([-1, -2]);
+  useEffect(() => setReady(true), []);
+  const coefficients = useMemo(() => calibrate(config), [config.duration, config.ourBaseline, config.enemyBaseline, config.r]);
+  const selected = useMemo(() => simulate(config, coefficients, upgrades, true), [config, coefficients, upgrades]);
+  const baseline = useMemo(() => simulate(config, coefficients, DEFAULT_UPGRADES, true), [config, coefficients]);
+  const rates = useMemo(() => exchangeRates(config, coefficients, upgrades), [config, coefficients, upgrades]);
+  const deferredConfig = useDeferredValue(config), deferredUpgrades = useDeferredValue(upgrades);
+  const set = (key: keyof BattleConfig) => (n: number) => setConfig(prev => ({ ...prev, [key]: n }));
+  function reset() { setConfig(DEFAULT_CONFIG); setUpgrades(DEFAULT_UPGRADES); setRange(100); }
+  function save() { setSaved(prev => [...prev, { id: (prev.at(-1)?.id ?? 0) + 1, name: `Scenario ${(prev.at(-1)?.id ?? 0) + 1}`, config: { ...config }, upgrades: { ...upgrades } }]); }
+  const options: SavedScenario[] = [
+    { id: -1, name: 'HP investment', config, upgrades: { hp: 20, atk: 0 } },
+    { id: -2, name: 'ATK investment', config, upgrades: { hp: 0, atk: 20 } },
+    ...saved,
+  ];
+  const comparisons = comparison.map(id => { const scenario = options.find(o => o.id === id) ?? options[0]!; return { scenario, result: simulate(scenario.config, calibrate(scenario.config), scenario.upgrades) }; });
+  const difference = (comparisons[0]?.result.margin ?? 0) - (comparisons[1]?.result.margin ?? 0);
+  const modelName = config.r === 1 ? 'Retaliatory model' : config.r === 0 ? 'Protected firepower' : 'Mixed firepower';
+  const winnerTone = selected.winner === 'Draw' ? 'neutral' : selected.winner === 'Our army' ? 'hp' : 'atk';
+  return <div className="app-shell">
+    <header className="app-header"><a href="#overview" className="brand"><span className="brand-mark"><Crosshair size={23}/></span><span>HP <span className="brand-versus">vs</span> ATK<span className="brand-subtitle">COMBAT ANALYZER</span></span><span className="version">v1.0</span></a><nav aria-label="Main navigation"><a className="nav-active" href="#overview">Simulator</a><a href="#comparison">Compare <span>{saved.length}</span></a><a href="#assumptions">Model assumptions <ArrowUpRight size={12}/></a></nav><div className="header-status"><i className="dot hp"/>LOCAL COMPUTE</div></header>
+    <main id="overview" className="dashboard">
+      <div className="page-heading"><div><div className="eyebrow"><span className="small-line"/>TACTICAL ANALYTICS / COMBAT SIMULATION</div><h1>Every upgrade changes the battle.</h1><p>Find the balance between staying alive and striking harder.</p></div><button className="button secondary" onClick={reset}><RotateCcw size={14}/>Reset to defaults</button></div>
+      <div className="workspace">
+        <aside className="configuration panel"><div className="panel-title"><h2><SlidersHorizontal size={16}/>Battle configuration</h2><span className="live-pill"><i/>LIVE</span></div>
+          <div className="config-section"><h3><Clock3 size={13}/>BATTLE CONDITIONS</h3><NumberControl label="Battle duration" value={config.duration} onChange={set('duration')} min={1} max={300} suffix="s" help="Maximum battle length. Combat stops earlier if either army is eliminated."/><div className="section-divider"/><NumberControl label="Our baseline survivors" value={config.ourBaseline} onChange={set('ourBaseline')} help="Our expected survivors in an unupgraded reference battle at enemy strength 1.0. Calibrates incoming damage."/><NumberControl label="Enemy baseline survivors" value={config.enemyBaseline} onChange={set('enemyBaseline')} help="Enemy expected survivors in the same reference battle. Calibrates our outgoing damage independently."/><div className="reference-note"><Info size={12}/><span>Reference outcomes at equal strength, before upgrades.</span></div><NumberControl label="Enemy strength ratio" value={config.enemyStrength} onChange={set('enemyStrength')} min={0.1} max={5} step={0.1} suffix="×" slider help="Multiplies enemy outgoing damage only. Enemy durability remains equal, at 1.0×."/><div className="ratio-detail">{config.enemyStrength === 1 ? '1 : 1 — Equal outgoing strength' : `${config.enemyStrength.toFixed(1)} : 1 — Enemy damage multiplier`}</div></div>
+          <div className="config-section"><h3><Target size={13}/>ENEMY FIREPOWER</h3><NumberControl label="Firepower dependency (R)" value={Math.round(config.r * 100)} onChange={n => set('r')(n / 100)} slider help="Percentage of enemy firepower tied to surviving frontline troops. The remaining firepower is protected."/><div className="model-presets">{[{ r: 0, title: 'Protected', value: '0%' }, { r: 0.5, title: 'Mixed', value: '50%' }, { r: 1, title: 'Retaliatory', value: '100%' }].map(m => <button key={m.r} className={config.r === m.r ? 'selected' : ''} onClick={() => set('r')(m.r)} aria-label={`${m.title} Firepower (${m.value})`}><span>{m.title}</span><small>{m.value}</small></button>)}</div><div className="model-explainer"><Shield size={15}/><div><strong>{modelName}</strong><p>{config.r === 1 ? 'Every enemy casualty reduces their damage output.' : config.r === 0 ? 'Enemy firepower stays constant until their frontline is eliminated.' : `${Math.round(config.r * 100)}% of enemy firepower falls with frontline losses. ${Math.round((1 - config.r) * 100)}% stays protected.`}</p></div></div></div>
+          <div className="config-section upgrade-section"><h3><Zap size={13}/>OUR ARMY UPGRADES</h3><NumberControl label="HP upgrade" value={upgrades.hp} onChange={hp => setUpgrades(prev => ({ ...prev, hp }))} max={200} slider tone="hp" help="Adds durability to our army. +100% HP doubles the damage needed to eliminate troops."/><NumberControl label="ATK upgrade" value={upgrades.atk} onChange={atk => setUpgrades(prev => ({ ...prev, atk }))} max={200} slider tone="atk" help="Multiplies our outgoing damage. +100% ATK doubles damage per surviving troop."/><button className="button save-button" onClick={save} disabled={saved.length >= 8}><GitCompareArrows size={15}/>{saved.length >= 8 ? '8 scenarios saved' : 'Save configuration'}<PlusSymbol/></button><p className="temporary-note">Saved for this session · Up to 8 scenarios</p></div>
+          <div className="engine-status"><span><i className="dot hp"/>{ready ? 'Simulation engine ready' : 'Initializing engine'}</span><small>Deterministic · RK4 integration</small></div>
+        </aside>
+        <div className="analysis-column">
+          <section className="outcome-grid" aria-label="Battle outcome">
+            <div className="metric-card"><div className="metric-label"><Shield size={14}/>OUR SURVIVORS</div><div className="metric-value hp" data-testid="our-survivors">{selected.our.toFixed(1)}<small>%</small></div><div className="strength-track"><i className="hp" style={{ width: `${selected.our}%` }}/></div><div className="metric-bottom">{selected.ourCasualties.toFixed(1)}% casualties</div></div>
+            <div className="metric-card"><div className="metric-label"><Swords size={14}/>ENEMY SURVIVORS</div><div className="metric-value atk" data-testid="enemy-survivors">{selected.enemy.toFixed(1)}<small>%</small></div><div className="strength-track"><i className="atk" style={{ width: `${selected.enemy}%` }}/></div><div className="metric-bottom">{selected.enemyCasualties.toFixed(1)}% casualties</div></div>
+            <div className="metric-card result-card"><div className="metric-label"><TrendingUp size={14}/>VICTORY MARGIN</div><div className={`metric-value ${winnerTone}`} data-testid="victory-margin">{signed(selected.margin)}<small>pp</small></div><div className="metric-bottom"><span className={`outcome-badge ${winnerTone}`}>{selected.winner === 'Draw' ? 'Evenly matched' : selected.winner === 'Our army' ? 'Our army wins' : 'Enemy army wins'}</span><span><Clock3 size={11}/>{selected.duration.toFixed(1)}s</span></div></div>
+          </section>
+          <section className="panel optimization-panel"><div className="panel-heading"><div><h2><Crosshair size={17}/>HP / ATK optimization map</h2><p>Two upgrades. One objective: a better victory margin.</p></div><span className="small-badge">MARGINAL VALUE</span></div><OptimizationChart config={deferredConfig} coefficients={coefficients} upgrades={deferredUpgrades} onSelect={setUpgrades} range={range} setRange={setRange}/><div className="investment-direction"><span className={`direction-icon ${rates.favored === 'HP' ? 'hp' : rates.favored === 'ATK' ? 'atk' : 'neutral'}`}><TrendingUp size={17}/></span><div><strong>{rates.favored === 'Equivalent' ? 'Both upgrades have similar marginal value' : `Invest in ${rates.favored} for the next marginal gain`}</strong><span>{rates.favored === 'Equivalent' ? 'One-point margin gains differ by less than 1%.' : `At HP +${upgrades.hp}% / ATK +${upgrades.atk}%, ${rates.favored} delivers more victory margin per percentage point.`}</span></div><ArrowUpRight size={19}/></div></section>
+          <section className="panel exchange-panel"><div className="panel-heading"><div><h2><ArrowRight size={17}/>The upgrade exchange rate</h2><p>Different stats. The same improvement in victory margin.</p></div><span className="small-badge">LOCAL TO YOUR SETUP</span></div><div className="exchange-grid"><div className="exchange-value"><span className="exchange-stat hp"><Shield size={18}/>HP +1%</span><span className="equals">=</span><strong className="atk" data-testid="hp-exchange">{rates.hpToAtk === null ? 'No equivalent' : `ATK +${rates.hpToAtk.toFixed(3)}%`}</strong></div><div className="exchange-value"><span className="exchange-stat atk"><Swords size={18}/>ATK +1%</span><span className="equals">=</span><strong className="hp" data-testid="atk-exchange">{rates.atkToHp === null ? 'No equivalent' : `HP +${rates.atkToHp.toFixed(3)}%`}</strong></div></div><div className="exchange-note"><Info size={12}/><span>Numerically matched, not a fixed multiplier. Rates change with your upgrades and battle conditions.{(rates.hpToAtk === null || rates.atkToHp === null) && ' No unique match exists within the remaining 0–200% upgrade range, or the margin is flat.'}</span></div></section>
+          <section className="panel evolution-panel"><div className="panel-heading"><div><h2><Activity size={17}/>Battle evolution</h2><p>Follow the strength of both armies, second by second.</p></div><span className="small-badge"><Clock3 size={11}/>{config.duration}s LIMIT</span></div><EvolutionChart baseline={baseline} selected={selected} duration={config.duration}/><div className="battle-timeline"><span>ENGAGEMENT</span><div><i style={{ width: `${selected.duration / config.duration * 100}%` }}/></div><span>{selected.duration < config.duration - 0.01 ? `ELIMINATION · ${selected.duration.toFixed(1)}s` : `TIME LIMIT · ${config.duration}s`}</span></div></section>
+        </div>
+      </div>
+      <section id="comparison" className="panel comparison-panel"><div className="panel-heading"><div><h2><GitCompareArrows size={17}/>Compare your strategies</h2><p>Put two configurations head-to-head before you commit.</p></div><span className="small-badge">{saved.length} / 8 SAVED</span></div><div className="comparison-grid">{comparisons.map(({ scenario, result }, i) => <div className="scenario-card" key={i}><div className="scenario-top"><span className={`scenario-letter ${i === 0 ? 'hp' : 'atk'}`}>{i === 0 ? 'A' : 'B'}</span><select aria-label={`Configuration ${i === 0 ? 'A' : 'B'}`} value={scenario.id} onChange={e => setComparison(prev => i === 0 ? [Number(e.target.value), prev[1]] : [prev[0], Number(e.target.value)])}>{options.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}</select><ChevronDown size={14}/></div><div className="scenario-upgrades"><span className="hp"><Shield size={13}/>HP +{scenario.upgrades.hp}%</span><span className="atk"><Swords size={13}/>ATK +{scenario.upgrades.atk}%</span><small>R {Math.round(scenario.config.r * 100)}% · {scenario.config.enemyStrength.toFixed(1)}× enemy</small></div><div className="scenario-numbers"><div><span>Our survivors</span><strong className="hp">{result.our.toFixed(2)}%</strong></div><div><span>Enemy survivors</span><strong className="atk">{result.enemy.toFixed(2)}%</strong></div><div><span>Victory margin</span><strong>{signed(result.margin)} pp</strong></div></div><div className="scenario-details"><span>Our casualties <b>{result.ourCasualties.toFixed(1)}%</b></span><span>Enemy casualties <b>{result.enemyCasualties.toFixed(1)}%</b></span><span>Duration <b>{result.duration.toFixed(1)}s</b></span></div></div>)}</div><div className="comparison-verdict"><GitCompareArrows size={16}/><span>{Math.abs(difference) < 0.001 ? 'Both configurations produce the same victory margin.' : `Configuration ${difference > 0 ? 'A' : 'B'} has a ${Math.abs(difference).toFixed(3)} pp advantage in victory margin.`}</span></div>{saved.length > 0 && <div className="saved-list">{saved.map(s => <div key={s.id}><span><Check size={12}/>{s.name} · HP {s.upgrades.hp}% / ATK {s.upgrades.atk}%</span><button aria-label={`Load ${s.name}`} onClick={() => { setConfig(s.config); setUpgrades(s.upgrades); }}>Load</button><button aria-label={`Delete ${s.name}`} onClick={() => setSaved(prev => prev.filter(p => p.id !== s.id))}><Trash2 size={13}/></button></div>)}</div>}</section>
+      <section id="assumptions" className="assumptions-section"><details><summary><span><FlaskConical size={16}/>Model Assumptions</span><span>Understand the math behind the battlefield <ChevronDown size={15}/></span></summary><div className="assumptions-content"><div><h3>Simultaneous, continuous combat</h3><p>Both armies begin at 100%. Surviving troops deal damage continuously. RK4 integration updates both armies together and locates the first elimination; survivors never go below zero.</p><code>dX/dt = −C_our · Strength · [(1−R) + R·Y] / (1+HP/100)<br/>dY/dt = −C_enemy · (1+ATK/100) · X / EnemyHP</code></div><div><h3>Calibrated to your reference battle</h3><p>Both damage coefficients are solved numerically to match your independent baseline survivors, at 1.0× enemy strength and no upgrades. Changing strength modifies outgoing enemy damage, not its durability (fixed at 1.0×).</p><p className="mono">Calibration endpoint error: {(coefficients.error * 100).toExponential(1)} pp</p></div><div><h3>Local value, not universal advice</h3><p>Zones compare the victory-margin gain from adding one HP point versus one ATK point at each location. Equivalent means a difference within 1% of the larger marginal gain. The dashed contour traces your current victory margin; it is separate from the zone boundary.</p><p>Root-finding matches one-point upgrades within 0–200%. Flat margins and out-of-range matches have no unique exchange rate. No armor, critical hits, healing, troop classes, morale, or randomness are modeled. Saved configurations last only until you leave or reload.</p></div></div></details></section>
+      <footer className="app-footer"><span><Crosshair size={13}/>HP vs ATK <span className="footer-divider">/</span> Precision over guesswork.</span><span>Client-side simulation <i className="dot hp"/>No data leaves your browser</span></footer>
+    </main>
+  </div>;
 }
+function PlusSymbol() { return <span className="plus-symbol">+</span>; }
