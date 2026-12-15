@@ -4,6 +4,8 @@ An interactive, deterministic combat simulator for comparing **HP (durability)**
 
 **Live app:** [hp-atk-simulator.lovable.app](https://hp-atk-simulator.lovable.app)
 
+![The combat analyzer dashboard: battle configuration sidebar, survivor and victory-margin metrics, the HP/ATK optimization map, upgrade exchange rates, battle evolution chart, and strategy comparison](docs/screenshot.png)
+
 ## Features
 
 - **Calibrated battles:** independently set expected baseline survivors for both armies.
