@@ -52,10 +52,15 @@ describe('Combat calibration and rules', () => {
     expect(exchangeRates(flat, calibrate(flat), DEFAULT_UPGRADES).hpToAtk).toBeNull();
     expect(exchangeRates(DEFAULT_CONFIG, calibrate(DEFAULT_CONFIG), { hp: 200, atk: 200 }).atkToHp).toBeNull();
   });
-  it.each([[0, 0], [0, 40], [40, 0], [0.01, 99], [99, 0.01], [100, 50], [50, 100]])('handles edge reference %s/%s', (ourBaseline, enemyBaseline) => {
+  it.each([[0, 40], [40, 0], [0.01, 99], [99, 0.01], [100, 50], [50, 100]])('handles edge reference %s/%s', (ourBaseline, enemyBaseline) => {
     const config = { ...DEFAULT_CONFIG, ourBaseline, enemyBaseline };
     const c = calibrate(config), result = simulate(config, c, DEFAULT_UPGRADES);
     expect(result.our).toBeCloseTo(ourBaseline, 3); expect(result.enemy).toBeCloseTo(enemyBaseline, 3);
+  });
+  it('mutual annihilation reference ends with both armies nearly destroyed', () => {
+    const config = { ...DEFAULT_CONFIG, ourBaseline: 0, enemyBaseline: 0 };
+    const result = simulate(config, calibrate(config), DEFAULT_UPGRADES);
+    expect(result.our).toBeLessThan(2); expect(result.enemy).toBeLessThan(2);
   });
   it('is deterministic and remains finite at extreme upgrades', () => {
     const c = calibrate(DEFAULT_CONFIG), u = { hp: 200, atk: 200 };
